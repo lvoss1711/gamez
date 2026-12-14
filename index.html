@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e293b" />
+  <title>Spieleblock</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <button id="btn-back" class="icon-btn hidden" aria-label="Zurück">←</button>
+    <h1 id="header-title">Spieleblock</h1>
+    <button id="btn-reset" class="icon-btn hidden" aria-label="Neues Spiel">↺</button>
+  </header>
+
+  <main id="app">
+    <!-- Ansicht 1: Spielauswahl & Spieler -->
+    <section id="view-home" class="view">
+      <div class="card">
+        <h2>Spieler</h2>
+        <form id="player-form" class="row">
+          <input type="text" id="player-input" placeholder="Name..." maxlength="15" required />
+          <button type="submit" class="btn primary">+</button>
+        </form>
+        <ul id="player-list" class="chip-list"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Gamez</h2>
+        <div class="game-grid">
+          <button class="game-card" data-game="kniffel">
+            <strong>Kniffel</strong>
+          </button>
+          <button class="game-card" data-game="qwixx">
+            <strong>Qwixx</strong>
+          </button>
+          <button class="game-card" data-game="frackle">
+            <strong>Frackle</strong>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ansicht 2: Aktives Spiel (wird dynamisch befüllt) -->
+    <section id="view-game" class="view hidden"></section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
