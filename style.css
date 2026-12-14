@@ -71,7 +71,7 @@ body {
   border-radius: 10px;
   width: 38px;
   height: 38px;
-  font-size: 1.2rem;
+  font-size: 1.5rem;
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.1s ease, filter 0.15s ease;
@@ -690,4 +690,55 @@ input[type="number"]:focus {
   width: 110px !important;
   flex: 0 0 auto !important;
   padding: 0.4rem 0.55rem !important;
+}
+.frackle-turn-right {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.frackle-turn-reset-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1.5px solid var(--on-color);
+  background: var(--surface);
+  color: var(--on-color);
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.frackle-turn-reset-btn:active {
+  transform: translateY(1px);
+  background: var(--yellow);
+}
+
+.frackle-add-btn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  padding: 0;
+  border-radius: 10px;
+  border: 2px solid var(--on-color);
+  background: var(--violet);
+  color: var(--on-color);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.frackle-add-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--on-color);
+  filter: brightness(0.96);
 }

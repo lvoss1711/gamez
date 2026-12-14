@@ -1,6 +1,14 @@
-// Service Worker registrieren
+// Service Worker nur auf Live-Domain (GitHub Pages) aktivieren, lokal deaktivieren
+const isLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
+
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(console.error);
+  if (isLocalhost) {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      registrations.forEach((reg) => reg.unregister());
+    });
+  } else {
+    navigator.serviceWorker.register('./sw.js').catch(console.error);
+  }
 }
 
 const STORAGE_KEY = 'spieleblock_state_v1';
@@ -430,7 +438,7 @@ const GAMES = {
       settingsBar.innerHTML = `
         <div>
           <label for="frackle-goal-input"><strong>Zielpunkte:</strong></label>
-          <span style="display:block; font-size:0.78rem; color:var(--text-muted);">Einstieg ab ${this.entryThreshold} Pkt. · Verlauf antippen zum Bearbeiten</span>
+          
         </div>
         <input id="frackle-goal-input" class="frackle-goal-input" type="number" min="500" step="500" value="${gameData.goal}" />
       `;
@@ -518,15 +526,28 @@ const GAMES = {
             <span>
               Aktuelle Runde
               ${needsEntry
-                ? `<small style="display:block; color:var(--text-muted);">Einstieg: noch ${missingEntry} Pkt. bis ${this.entryThreshold}</small>`
+                ? `<small style="display:block; color:var(--text-muted);">mindestens ${this.entryThreshold} Pkt. zum Einstieg</small>`
                 : ''}
             </span>
-            <span class="frackle-turn-points">${pData.turnPoints} Pkt.</span>
+            <div class="frackle-turn-right">
+              <span class="frackle-turn-points">${pData.turnPoints} Pkt.</span>
+              <button type="button"
+                class="frackle-turn-reset-btn"
+                data-player="${pIdx}"
+                data-action="clear-turn"
+                title="Runde zurücksetzen"
+                aria-label="Aktuelle Runde zurücksetzen">↺</button>
+            </div>
           </div>
 
           <div class="frackle-custom-row">
-            <input type="number" min="0" step="50" placeholder="Eigene Punkte..." id="frackle-custom-${pIdx}" />
-            <button type="button" class="btn ghost-sm" data-player="${pIdx}" data-action="add-custom">Übernehmen</button>
+            <input type="number" min="0" step="50" placeholder="Punkte..." id="frackle-custom-${pIdx}" />
+            <button type="button"
+              class="frackle-add-btn"
+              data-player="${pIdx}"
+              data-action="add-custom"
+              title="Punkte übernehmen"
+              aria-label="Punkte übernehmen">+</button>
           </div>
 
           <div class="frackle-actions-row">
@@ -536,7 +557,6 @@ const GAMES = {
               data-action="bank"
               ${canBank ? '' : 'disabled style="opacity:0.45; cursor:not-allowed;"'}>Punkte sichern</button>
             <button type="button" class="btn frackle-bust" data-player="${pIdx}" data-action="frackle">Frackle!</button>
-            <button type="button" class="btn ghost-sm" data-player="${pIdx}" data-action="clear-turn">Runde leeren</button>
           </div>
 
           ${historyHtml ? `<div class="frackle-history">${historyHtml}</div>` : ''}
