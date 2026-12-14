@@ -20,7 +20,13 @@
 
   --radius: 14px;
 }
-
+@font-face {
+  font-family: 'brushblitz';
+  src: url('./BrushBlitz-Three.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -29,7 +35,11 @@
 body {
   margin: 0;
   font-family: system-ui, -apple-system, sans-serif;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, rgba(94, 86, 102, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(94, 86, 102, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
   color: var(--text);
   min-height: 100dvh;
   display: flex;
@@ -49,7 +59,8 @@ body {
 }
 
 .app-header h1 {
-  font-size: 1.15rem;
+  font-family: 'brushblitz', cursive;
+  font-size: 3rem;
   margin: 0;
 }
 
@@ -631,4 +642,52 @@ input[type="number"]:focus {
   border-color: var(--pink);
   color: var(--on-color);
   background: rgba(255, 101, 179, 0.2);
+}
+.frackle-pill-btn {
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.frackle-pill-btn:active {
+  transform: scale(0.95);
+}
+
+.frackle-pill-btn.editing {
+  border-color: var(--on-color);
+  background: var(--yellow);
+  color: var(--on-color);
+  font-weight: 700;
+}
+
+.frackle-edit-box {
+  margin-top: 0.65rem;
+  padding: 0.65rem;
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.frackle-edit-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.frackle-edit-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.frackle-edit-input {
+  width: 110px !important;
+  flex: 0 0 auto !important;
+  padding: 0.4rem 0.55rem !important;
 }

@@ -394,10 +394,19 @@ const GAMES = {
         gameData.players[pIdx] = {
           total: 0,
           turnPoints: 0,
-          history: []
+          history: [],
+          editingIndex: null
         };
       }
+      if (!Array.isArray(gameData.players[pIdx].history)) {
+        gameData.players[pIdx].history = [];
+      }
       return gameData.players[pIdx];
+    },
+    recalcTotal(pData) {
+      pData.total = (pData.history || []).reduce((sum, entry) => {
+        return entry.type === 'bank' ? sum + (Number(entry.points) || 0) : sum;
+      }, 0);
     },
     canBankPoints(pData) {
       if (pData.turnPoints <= 0) return false;
@@ -421,7 +430,7 @@ const GAMES = {
       settingsBar.innerHTML = `
         <div>
           <label for="frackle-goal-input"><strong>Zielpunkte:</strong></label>
-          <span style="display:block; font-size:0.78rem; color:var(--text-muted);">Einstieg ab ${this.entryThreshold} Pkt.</span>
+          <span style="display:block; font-size:0.78rem; color:var(--text-muted);">Einstieg ab ${this.entryThreshold} Pkt. · Verlauf antippen zum Bearbeiten</span>
         </div>
         <input id="frackle-goal-input" class="frackle-goal-input" type="number" min="500" step="500" value="${gameData.goal}" />
       `;
@@ -438,17 +447,60 @@ const GAMES = {
       // Spieler-Karten
       state.players.forEach((playerName, pIdx) => {
         const pData = this.getPlayerData(pIdx);
+        this.recalcTotal(pData);
+
         const reachedGoal = pData.total >= gameData.goal;
         const needsEntry = pData.total === 0;
         const canBank = this.canBankPoints(pData);
         const missingEntry = Math.max(0, this.entryThreshold - pData.turnPoints);
 
-        const historyHtml = (pData.history || []).slice(-6).reverse().map(entry => {
+        const historyItems = (pData.history || []).map((entry, idx) => ({ entry, idx }));
+        const visibleHistory = historyItems.slice(-8).reverse();
+
+        const historyHtml = visibleHistory.map(({ entry, idx }) => {
+          const isEditing = pData.editingIndex === idx;
           if (entry.type === 'frackle') {
-            return `<span class="frackle-pill bust">Frackle</span>`;
+            return `<button type="button"
+              class="frackle-pill frackle-pill-btn bust ${isEditing ? 'editing' : ''}"
+              data-player="${pIdx}"
+              data-edit-index="${idx}"
+              title="Eintrag bearbeiten">Frackle</button>`;
           }
-          return `<span class="frackle-pill">+${entry.points}</span>`;
+          return `<button type="button"
+            class="frackle-pill frackle-pill-btn ${isEditing ? 'editing' : ''}"
+            data-player="${pIdx}"
+            data-edit-index="${idx}"
+            title="Eintrag bearbeiten">+${entry.points}</button>`;
         }).join('');
+
+        let editBoxHtml = '';
+        if (
+          typeof pData.editingIndex === 'number' &&
+          pData.history[pData.editingIndex]
+        ) {
+          const editEntry = pData.history[pData.editingIndex];
+          const currentVal = editEntry.type === 'bank' ? editEntry.points : '';
+          editBoxHtml = `
+            <div class="frackle-edit-box">
+              <div class="frackle-edit-header">
+                <span>Zug #${pData.editingIndex + 1} korrigieren</span>
+                <button type="button" class="btn ghost-sm" data-player="${pIdx}" data-action="close-edit">Schließen</button>
+              </div>
+              <div class="frackle-edit-controls">
+                <input type="number"
+                  min="0"
+                  step="50"
+                  class="frackle-edit-input"
+                  id="frackle-edit-val-${pIdx}"
+                  placeholder="Punkte..."
+                  value="${currentVal}" />
+                <button type="button" class="btn bank" data-player="${pIdx}" data-action="save-edit">Speichern</button>
+                <button type="button" class="btn frackle-bust" data-player="${pIdx}" data-action="set-edit-frackle">Auf Frackle</button>
+                <button type="button" class="btn ghost-sm" data-player="${pIdx}" data-action="delete-edit">Löschen</button>
+              </div>
+            </div>
+          `;
+        }
 
         const card = document.createElement('div');
         card.className = 'frackle-player-card';
@@ -472,14 +524,6 @@ const GAMES = {
             <span class="frackle-turn-points">${pData.turnPoints} Pkt.</span>
           </div>
 
-          <div class="frackle-quick-row">
-            <button type="button" class="frackle-quick-btn" data-player="${pIdx}" data-add="50">+50</button>
-            <button type="button" class="frackle-quick-btn" data-player="${pIdx}" data-add="100">+100</button>
-            <button type="button" class="frackle-quick-btn" data-player="${pIdx}" data-add="300">+300</button>
-            <button type="button" class="frackle-quick-btn" data-player="${pIdx}" data-add="500">+500</button>
-            <button type="button" class="frackle-quick-btn" data-player="${pIdx}" data-add="1000">+1000</button>
-          </div>
-
           <div class="frackle-custom-row">
             <input type="number" min="0" step="50" placeholder="Eigene Punkte..." id="frackle-custom-${pIdx}" />
             <button type="button" class="btn ghost-sm" data-player="${pIdx}" data-action="add-custom">Übernehmen</button>
@@ -496,18 +540,19 @@ const GAMES = {
           </div>
 
           ${historyHtml ? `<div class="frackle-history">${historyHtml}</div>` : ''}
+          ${editBoxHtml}
         `;
 
         container.appendChild(card);
       });
 
       container.onclick = (e) => {
-        const quickBtn = e.target.closest('.frackle-quick-btn');
-        if (quickBtn) {
-          const pIdx = Number(quickBtn.dataset.player);
-          const addPts = Number(quickBtn.dataset.add);
+        const editPill = e.target.closest('.frackle-pill-btn');
+        if (editPill) {
+          const pIdx = Number(editPill.dataset.player);
+          const editIdx = Number(editPill.dataset.editIndex);
           const pData = this.getPlayerData(pIdx);
-          pData.turnPoints += addPts;
+          pData.editingIndex = pData.editingIndex === editIdx ? null : editIdx;
           saveState();
           this.render(container);
           return;
@@ -533,9 +578,9 @@ const GAMES = {
 
         if (action === 'bank') {
           if (this.canBankPoints(pData)) {
-            pData.total += pData.turnPoints;
             pData.history.push({ type: 'bank', points: pData.turnPoints });
             pData.turnPoints = 0;
+            this.recalcTotal(pData);
             saveState();
             this.render(container);
           }
@@ -554,6 +599,51 @@ const GAMES = {
           pData.turnPoints = 0;
           saveState();
           this.render(container);
+          return;
+        }
+
+        if (action === 'close-edit') {
+          pData.editingIndex = null;
+          saveState();
+          this.render(container);
+          return;
+        }
+
+        if (action === 'save-edit') {
+          const idx = pData.editingIndex;
+          const input = container.querySelector(`#frackle-edit-val-${pIdx}`);
+          const newPts = Number(input?.value);
+          if (typeof idx === 'number' && pData.history[idx] && newPts > 0) {
+            pData.history[idx] = { type: 'bank', points: newPts };
+            pData.editingIndex = null;
+            this.recalcTotal(pData);
+            saveState();
+            this.render(container);
+          }
+          return;
+        }
+
+        if (action === 'set-edit-frackle') {
+          const idx = pData.editingIndex;
+          if (typeof idx === 'number' && pData.history[idx]) {
+            pData.history[idx] = { type: 'frackle', points: 0 };
+            pData.editingIndex = null;
+            this.recalcTotal(pData);
+            saveState();
+            this.render(container);
+          }
+          return;
+        }
+
+        if (action === 'delete-edit') {
+          const idx = pData.editingIndex;
+          if (typeof idx === 'number' && pData.history[idx]) {
+            pData.history.splice(idx, 1);
+            pData.editingIndex = null;
+            this.recalcTotal(pData);
+            saveState();
+            this.render(container);
+          }
         }
       };
     }
