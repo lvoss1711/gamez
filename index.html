@@ -42,10 +42,31 @@
           </button>
         </div>
       </div>
+      <div class="card">
+        <h2>Highscores</h2>
+        <div id="highscore-list" class="highscore-list"></div>
+      </div>
     </section>
 
     <!-- Ansicht 2: Aktives Spiel (wird dynamisch befüllt) -->
     <section id="view-game" class="view hidden"></section>
+    <!-- Ansicht 2: Aktives Spiel (wird dynamisch befüllt) -->
+    <section id="view-game" class="view hidden"></section>
+    <div id="game-footer-actions" class="game-footer-actions hidden">
+      <button id="btn-finish-game" type="button" class="btn primary game-finish-btn">Fertig</button>
+    </div>
+  </main>
+
+  <div id="finish-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finish-modal-title">
+    <div class="modal-card">
+      <h2 id="finish-modal-title">Runde beendet</h2>
+      <p class="modal-text">Der Highscore wurde gespeichert. Wie möchtest du weitermachen?</p>
+      <div class="modal-actions">
+        <button id="btn-next-round" type="button" class="btn primary">Nächste Runde</button>
+        <button id="btn-cancel-finish" type="button" class="btn ghost-sm">Abbrechen</button>
+      </div>
+    </div>
+  </div>
   </main>
 
   <script src="app.js"></script>

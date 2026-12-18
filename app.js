@@ -19,6 +19,93 @@ let state = loadState() || {
   activeGame: null,
   scores: {}
 };
+function ensureHighscores() {
+  state.highscores = state.highscores || {};
+  state.highscores.kniffel = state.highscores.kniffel || null; // { name, score }
+  state.highscores.qwixx = state.highscores.qwixx || null;     // { name, score }
+  state.highscores.frackle = state.highscores.frackle || {
+    bestTurn: null,   // { name, score }
+    fewestRounds: null // { name, rounds }
+  };
+  return state.highscores;
+}
+
+function updateHighscore(game, playerName, value) {
+  const hs = ensureHighscores();
+  if (!playerName || value === null || Number.isNaN(value)) return;
+
+  if (game === 'kniffel' || game === 'qwixx') {
+    if (!hs[game] || value > hs[game].score) {
+      hs[game] = { name: playerName, score: value };
+      saveState();
+    }
+    return;
+  }
+
+  if (game === 'frackle-turn') {
+    if (!hs.frackle.bestTurn || value > hs.frackle.bestTurn.score) {
+      hs.frackle.bestTurn = { name: playerName, score: value };
+      saveState();
+    }
+    return;
+  }
+
+  if (game === 'frackle-rounds') {
+    if (value > 0 && (!hs.frackle.fewestRounds || value < hs.frackle.fewestRounds.rounds)) {
+      hs.frackle.fewestRounds = { name: playerName, rounds: value };
+      saveState();
+    }
+  }
+}
+
+function commitHighscoresForGame(gameKey) {
+  if (!gameKey || state.players.length === 0) return;
+
+  if (gameKey === 'kniffel') {
+    const upperIds = ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'];
+    const lowerIds = ['threeKind', 'fourKind', 'fullHouse', 'smallStraight', 'largeStraight', 'kniffel', 'chance'];
+
+    state.players.forEach((playerName, pIdx) => {
+      const pScores = state.scores.kniffel?.[pIdx] || {};
+      const upperSum = upperIds.reduce((sum, id) => sum + (Number(pScores[id]) || 0), 0);
+      const lowerSum = lowerIds.reduce((sum, id) => sum + (Number(pScores[id]) || 0), 0);
+      const bonus = upperSum >= 63 ? 35 : 0;
+      const total = upperSum + bonus + lowerSum;
+      updateHighscore('kniffel', playerName, total);
+    });
+    return;
+  }
+
+  if (gameKey === 'qwixx') {
+    const qwixxGame = GAMES.qwixx;
+    state.players.forEach((playerName, pIdx) => {
+      const pData = qwixxGame.getPlayerData(pIdx);
+      const summary = qwixxGame.calcPlayerTotal(pData);
+      updateHighscore('qwixx', playerName, summary.total);
+    });
+    return;
+  }
+
+  if (gameKey === 'frackle') {
+    const frackleGame = GAMES.frackle;
+    const gameData = frackleGame.ensureGameData();
+
+    state.players.forEach((playerName, pIdx) => {
+      const pData = frackleGame.getPlayerData(pIdx);
+      frackleGame.recalcTotal(pData);
+
+      (pData.history || []).forEach((entry) => {
+        if (entry.type === 'bank') {
+          updateHighscore('frackle-turn', playerName, Number(entry.points) || 0);
+        }
+      });
+
+      if (pData.total >= gameData.goal && pData.history.length > 0) {
+        updateHighscore('frackle-rounds', playerName, pData.history.length);
+      }
+    });
+  }
+}
 
 // Falls alter Speicherstand noch Standard-Spieler hat, sauber abfangen
 if (!Array.isArray(state.players)) {
@@ -50,10 +137,10 @@ const GAMES = {
       { id: 'sixes', label: '6er' },
       { id: 'threeKind', label: 'Dreierpasch' },
       { id: 'fourKind', label: 'Viererpasch' },
-      { id: 'fullHouse', label: 'Full House' },
-      { id: 'smallStraight', label: 'Kleine Straße' },
-      { id: 'largeStraight', label: 'Große Straße' },
-      { id: 'kniffel', label: 'Kniffel' },
+      { id: 'fullHouse', label: 'Full House', fixedPoints: 25 },
+      { id: 'smallStraight', label: 'Kleine Straße', fixedPoints: 30 },
+      { id: 'largeStraight', label: 'Große Straße', fixedPoints: 40 },
+      { id: 'kniffel', label: 'Kniffel', fixedPoints: 50 },
       { id: 'chance', label: 'Chance' }
     ],
     render(container) {
@@ -82,7 +169,7 @@ const GAMES = {
       });
 
       // Zwischensumme oberer Teil + 35-Punkte-Bonus (ab 63 Punkten)
-      html += `<tr style="background: rgba(56, 189, 248, 0.08);"><td><strong>Oberer Teil (ab 63)</strong></td>`;
+      html += `<tr style="background: rgba(56, 189, 248, 0.08);"><td><strong>Oberer Teil</strong></td>`;
       state.players.forEach((_, pIdx) => {
         html += `<td id="upper-sum-${pIdx}">0 / 63</td>`;
       });
@@ -95,12 +182,26 @@ const GAMES = {
       html += `</tr>`;
 
       // Unterer Block
+      // Unterer Block
       lowerIds.forEach(id => {
         const field = this.fields.find(f => f.id === id);
         html += `<tr><td>${field.label}</td>`;
         state.players.forEach((_, pIdx) => {
           const val = state.scores.kniffel?.[pIdx]?.[field.id] ?? '';
-          html += `<td><input class="score-input" type="number" min="0" data-player="${pIdx}" data-field="${field.id}" value="${val}" /></td>`;
+          if (field.fixedPoints) {
+            const isChecked = Number(val) === field.fixedPoints;
+            html += `<td>
+              <button type="button"
+                class="kniffel-check-btn ${isChecked ? 'checked' : ''}"
+                data-player="${pIdx}"
+                data-field="${field.id}"
+                data-points="${field.fixedPoints}"
+                aria-label="${field.label} (${field.fixedPoints} Punkte)"
+                aria-pressed="${isChecked}">${isChecked ? `✓ ${field.fixedPoints}` : ''}</button>
+            </td>`;
+          } else {
+            html += `<td><input class="score-input" type="number" min="0" data-player="${pIdx}" data-field="${field.id}" value="${val}" /></td>`;
+          }
         });
         html += `</tr>`;
       });
@@ -148,7 +249,26 @@ const GAMES = {
         saveState();
         updateTotals();
       });
+table.addEventListener('click', (e) => {
+        const btn = e.target.closest('.kniffel-check-btn');
+        if (!btn) return;
+        const pIdx = btn.dataset.player;
+        const field = btn.dataset.field;
+        const pts = Number(btn.dataset.points);
 
+        state.scores.kniffel = state.scores.kniffel || {};
+        state.scores.kniffel[pIdx] = state.scores.kniffel[pIdx] || {};
+
+        const isChecked = Number(state.scores.kniffel[pIdx][field]) === pts;
+        state.scores.kniffel[pIdx][field] = isChecked ? '' : pts;
+
+        btn.classList.toggle('checked', !isChecked);
+        btn.setAttribute('aria-pressed', String(!isChecked));
+        btn.textContent = !isChecked ? `✓ ${pts}` : '';
+
+        saveState();
+        updateTotals();
+      });
       updateTotals();
     }
   },
@@ -416,10 +536,21 @@ const GAMES = {
         return entry.type === 'bank' ? sum + (Number(entry.points) || 0) : sum;
       }, 0);
     },
-    canBankPoints(pData) {
-      if (pData.turnPoints <= 0) return false;
+   getDraftCustomPoints(container, pIdx) {
+      const input = container?.querySelector(`#frackle-custom-${pIdx}`);
+      const val = Number(input?.value);
+      return Number.isFinite(val) && val > 0 ? val : 0;
+    },
+    getEffectiveBankPoints(pData, draftPoints = 0) {
+      const base = Number(pData.turnPoints) || 0;
+      const draft = Number(draftPoints) || 0;
+      return base + draft;
+    },
+    canBankPoints(pData, draftPoints = 0) {
+      const effective = this.getEffectiveBankPoints(pData, draftPoints);
+      if (effective <= 0) return false;
       if (pData.total === 0) {
-        return pData.turnPoints >= this.entryThreshold;
+        return effective >= this.entryThreshold;
       }
       return true;
     },
@@ -456,10 +587,12 @@ const GAMES = {
       state.players.forEach((playerName, pIdx) => {
         const pData = this.getPlayerData(pIdx);
         this.recalcTotal(pData);
-
+        // Höchsten Einzel-Zug prüfen (nur echte gesicherte Punkte)
+        
         const reachedGoal = pData.total >= gameData.goal;
         const needsEntry = pData.total === 0;
-        const canBank = this.canBankPoints(pData);
+      const draftPoints = this.getDraftCustomPoints(container, pIdx);
+const canBank = this.canBankPoints(pData, draftPoints);
         const missingEntry = Math.max(0, this.entryThreshold - pData.turnPoints);
 
         const historyItems = (pData.history || []).map((entry, idx) => ({ entry, idx }));
@@ -577,7 +710,20 @@ const GAMES = {
           this.render(container);
           return;
         }
-
+container.oninput = (e) => {
+        const input = e.target.closest('[id^="frackle-custom-"]');
+        if (!input) return;
+        const pIdx = Number(input.id.replace('frackle-custom-', ''));
+        const pData = this.getPlayerData(pIdx);
+        const draftPoints = this.getDraftCustomPoints(container, pIdx);
+        const canBank = this.canBankPoints(pData, draftPoints);
+        const bankBtn = container.querySelector(`.btn.bank[data-player="${pIdx}"]`);
+        if (bankBtn) {
+          bankBtn.disabled = !canBank;
+          bankBtn.style.opacity = canBank ? '' : '0.45';
+          bankBtn.style.cursor = canBank ? '' : 'not-allowed';
+        }
+      };
         const actionBtn = e.target.closest('[data-action]');
         if (!actionBtn || actionBtn.disabled) return;
 
@@ -596,10 +742,16 @@ const GAMES = {
           return;
         }
 
-        if (action === 'bank') {
-          if (this.canBankPoints(pData)) {
-            pData.history.push({ type: 'bank', points: pData.turnPoints });
+       if (action === 'bank') {
+          const input = container.querySelector(`#frackle-custom-${pIdx}`);
+          const rawDraft = Number(input?.value);
+          const draftPoints = Number.isFinite(rawDraft) && rawDraft > 0 ? rawDraft : 0;
+          const totalToBank = this.getEffectiveBankPoints(pData, draftPoints);
+
+          if (this.canBankPoints(pData, draftPoints)) {
+            pData.history.push({ type: 'bank', points: totalToBank });
             pData.turnPoints = 0;
+            if (input) input.value = '';
             this.recalcTotal(pData);
             saveState();
             this.render(container);
@@ -676,15 +828,65 @@ const viewGame = document.getElementById('view-game');
 const headerTitle = document.getElementById('header-title');
 const btnBack = document.getElementById('btn-back');
 const btnReset = document.getElementById('btn-reset');
+const gameFooterActions = document.getElementById('game-footer-actions');
+const btnFinishGame = document.getElementById('btn-finish-game');
+const finishModal = document.getElementById('finish-modal');
+const btnNextRound = document.getElementById('btn-next-round');
+const btnCancelFinish = document.getElementById('btn-cancel-finish');
 const playerForm = document.getElementById('player-form');
 const playerInput = document.getElementById('player-input');
 const playerList = document.getElementById('player-list');
+const highscoreList = document.getElementById('highscore-list');
+
+function renderHighscores() {
+  if (!highscoreList) return;
+  const hs = ensureHighscores();
+
+  const fmt = (entry, unit) =>
+    entry ? `<strong>${entry.score ?? entry.rounds} ${unit}</strong> <span class="hs-name">(${escapeHtml(entry.name)})</span>` : `<span class="hs-empty">–</span>`;
+
+  highscoreList.innerHTML = `
+    <div class="hs-group">
+      <div class="hs-group-title">Kniffel</div>
+      <div class="hs-sublist">
+        <div class="hs-subitem">
+        <span class="hs-game">Höchste Punktzahl</span>
+      <span class="hs-val">${fmt(hs.kniffel, 'Pkt.')}</span>
+        </div>
+      </div>
+    </div>
+    <div class="hs-group">
+      <div class="hs-group-title">Qwixx</div>
+      <div class="hs-sublist">
+        <div class="hs-subitem">
+          <span class="hs-game">Höchste Punktzahl</span>
+          <span class="hs-val">${fmt(hs.qwixx, 'Pkt.')}</span>
+        </div>
+      </div>
+    </div>
+    <div class="hs-group">
+      <div class="hs-group-title">Frackle</div>
+      <div class="hs-sublist">
+        <div class="hs-subitem">
+          <span class="hs-game">Bester Zug</span>
+          <span class="hs-val">${fmt(hs.frackle.bestTurn, 'Pkt.')}</span>
+        </div>
+        <div class="hs-subitem">
+          <span class="hs-game">Wenigste Runden</span>
+          <span class="hs-val">${fmt(hs.frackle.fewestRounds, 'Rdn.')}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
 
 function renderPlayers() {
   if (state.players.length === 0) {
     playerList.innerHTML = `<li style="color: var(--text-muted); font-size: 0.9rem;">Noch keine Spieler eingetragen.</li>`;
     return;
   }
+
+  
 
   playerList.innerHTML = state.players
     .map((name, idx) => `
@@ -693,6 +895,31 @@ function renderPlayers() {
         <button data-remove="${idx}" aria-label="Entfernen">×</button>
       </li>
     `).join('');
+}
+function shiftIndexedMap(map, removedIdx) {
+  if (!map || typeof map !== 'object') return;
+  const next = {};
+  Object.keys(map)
+    .map(Number)
+    .filter((idx) => !Number.isNaN(idx) && idx !== removedIdx)
+    .sort((a, b) => a - b)
+    .forEach((idx) => {
+      const targetIdx = idx > removedIdx ? idx - 1 : idx;
+      next[targetIdx] = map[idx];
+    });
+  return next;
+}
+
+function removePlayerScores(removedIdx) {
+  if (state.scores.kniffel) {
+    state.scores.kniffel = shiftIndexedMap(state.scores.kniffel, removedIdx);
+  }
+  if (state.scores.qwixx?.players) {
+    state.scores.qwixx.players = shiftIndexedMap(state.scores.qwixx.players, removedIdx);
+  }
+  if (state.scores.frackle?.players) {
+    state.scores.frackle.players = shiftIndexedMap(state.scores.frackle.players, removedIdx);
+  }
 }
 
 playerForm.addEventListener('submit', (e) => {
@@ -707,7 +934,9 @@ playerForm.addEventListener('submit', (e) => {
 
 playerList.addEventListener('click', (e) => {
   if (!e.target.dataset.remove) return;
-  state.players.splice(Number(e.target.dataset.remove), 1);
+  const removedIdx = Number(e.target.dataset.remove);
+  state.players.splice(removedIdx, 1);
+  removePlayerScores(removedIdx);
   saveState();
   renderPlayers();
 });
@@ -730,6 +959,30 @@ btnReset.addEventListener('click', () => {
     renderScreen();
   }
 });
+btnFinishGame.addEventListener('click', () => {
+  if (!state.activeGame) return;
+  commitHighscoresForGame(state.activeGame);
+  saveState();
+  finishModal.classList.remove('hidden');
+});
+
+btnNextRound.addEventListener('click', () => {
+  if (!state.activeGame) return;
+  delete state.scores[state.activeGame];
+  saveState();
+  finishModal.classList.add('hidden');
+  renderScreen();
+});
+
+btnCancelFinish.addEventListener('click', () => {
+  finishModal.classList.add('hidden');
+});
+
+finishModal.addEventListener('click', (e) => {
+  if (e.target === finishModal) {
+    finishModal.classList.add('hidden');
+  }
+});
 
 function openGame(gameKey) {
   state.activeGame = gameKey;
@@ -745,6 +998,7 @@ function renderScreen() {
     viewGame.classList.remove('hidden');
     btnBack.classList.remove('hidden');
     btnReset.classList.remove('hidden');
+    gameFooterActions.classList.remove('hidden');
     game.render(viewGame);
   } else {
     headerTitle.textContent = 'Spieleblock';
@@ -752,7 +1006,10 @@ function renderScreen() {
     viewHome.classList.remove('hidden');
     btnBack.classList.add('hidden');
     btnReset.classList.add('hidden');
+    gameFooterActions.classList.add('hidden');
+finishModal.classList.add('hidden');
     renderPlayers();
+    renderHighscores();
   }
 }
 
